@@ -48,6 +48,7 @@ fun initLogging() {
         }
     })
     Logger.addLogWriter(KoinPlatform.getKoin().get<FileLogWriter>())
+    addPlatformLogWriters()
     try {
         // Cactus logging is handled natively in the vendored SDK
     } catch (e: Exception) {
@@ -245,3 +246,10 @@ fun AutoCloseable.closeQuietly() = try {
 }
 
 expect fun getLogsCacheDir(): String
+
+expect fun addPlatformLogWriters()
+
+fun initLoggingWithVerbose() {
+    Logger.setMinSeverity(Severity.Verbose)
+    initLogging()
+}

@@ -78,6 +78,7 @@ actual val platformModule: Module = module {
         delayBleConnectionsAfterAppStart = true,
         delayBleDisconnections = true,
         supportsBtClassic = true,
+        fallbackToResetRequest = true, // Enable fallback for custom firmware that doesn't initiate PPoG
     ) }
 
     scope<ConnectionScope> {

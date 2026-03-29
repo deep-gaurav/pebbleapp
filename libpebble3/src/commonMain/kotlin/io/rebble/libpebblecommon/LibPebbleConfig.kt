@@ -93,7 +93,7 @@ fun WatchConfig.asFlow() = WatchConfigFlow(MutableStateFlow(LibPebbleConfig(watc
 @Serializable
 data class BleConfig(
     val reversedPPoG: Boolean = false,
-    val verbosePpogLogging: Boolean = false,
+    val verbosePpogLogging: Boolean = true, // Enabled for debugging
 )
 
 class BleConfigFlow(val flow: StateFlow<LibPebbleConfig>) {

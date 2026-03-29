@@ -18,6 +18,9 @@ import platform.Foundation.localeIdentifier
 import platform.UIKit.UIDevice
 import platform.posix.uname
 import platform.posix.utsname
+import co.touchlab.kermit.Logger
+import co.touchlab.kermit.Severity
+import co.touchlab.kermit.LogWriter
 
 actual fun getLogsCacheDir(): String {
     val cacheDirectory = NSFileManager.defaultManager.URLForDirectory(
@@ -77,4 +80,15 @@ actual fun generateDeviceSummaryPlatformDetails(): String {
         appendLine("Timezone: $timezone")
         appendLine("Low Power Mode: ${isLowPowerMode ?: "Unknown"}")
     }
+}
+
+class IOSLogWriter : LogWriter() {
+    override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
+        val logMessage = if (throwable != null) "$message\n${throwable.stackTraceToString()}" else message
+        println("[$tag] $logMessage")
+    }
+}
+
+actual fun addPlatformLogWriters() {
+    Logger.addLogWriter(IOSLogWriter())
 }

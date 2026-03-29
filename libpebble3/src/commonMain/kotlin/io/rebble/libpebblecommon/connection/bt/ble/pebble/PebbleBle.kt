@@ -40,99 +40,122 @@ class PebbleBle(
     private val logger = Logger.withTag("PebbleBle/${identifier.asString}")
 
     override suspend fun connect(lastError: ConnectionFailureReason?): PebbleConnectionResult {
-        logger.d("connect() reversedPPoG = ${config.value.reversedPPoG}")
+        logger.d("PebbleBle.connect() starting - reversedPPoG=${config.value.reversedPPoG}, lastError=$lastError")
+
+        logger.v("PebbleBle: step 1 - registering GATT server (if not reversedPPoG)")
         if (!config.value.reversedPPoG) {
             if (!gattServerManager.registerDevice(identifier, pPoGStream.inboundPPoGBytesChannel)) {
+                logger.e("PebbleBle: failed to register GATT server")
                 return PebbleConnectionResult.Failed(ConnectionFailureReason.RegisterGattServer)
             }
+            logger.v("PebbleBle: GATT server registered")
         }
 
         if (lastError == ConnectionFailureReason.GattErrorUnknown147) {
-            // Try scanning before connecting (this seems to magically allow android to connect,
-            // when otherwise it can't).
+            logger.v("PebbleBle: step 2 - pre-connect scan (due to previous GattErrorUnknown147)")
             preConnectScanner.scanBeforeConnect(identifier)
         }
 
+        logger.v("PebbleBle: step 3 - establishing BLE connection")
         val result = gattConnector.connect()
         val device = when (result) {
             is GattConnectionResult.Failure -> {
+                logger.e("PebbleBle: BLE connection failed: ${result.reason}")
                 return PebbleConnectionResult.Failed(result.reason)
             }
 
             is GattConnectionResult.Success -> result.client
         }
-        val services = device.discoverServices()
-        logger.d("services = $services")
+        logger.v("PebbleBle: BLE connection established, discovering services...")
 
+        logger.v("PebbleBle: step 4 - discovering GATT services")
+        val services = device.discoverServices()
+        logger.d("PebbleBle: discovered services = $services")
+
+        logger.v("PebbleBle: step 5 - subscribing and configuring connection params")
         if (!connectionParams.subscribeAndConfigure(device)) {
-            // this can happen on some older firmwares (PRF?)
-            logger.i("error setting up connection params")
+            logger.w("PebbleBle: error setting up connection params (may be expected on older firmwares)")
         }
-        logger.d("done connectionParams")
+        logger.d("PebbleBle: done connectionParams setup")
 
         scope.launch {
             mtuParam.mtu.collect { newMtu ->
-                logger.d("newMtu = $newMtu")
+                logger.d("PebbleBle: MTU changed to $newMtu")
                 ppog.updateMtu(newMtu)
             }
         }
+
+        logger.v("PebbleBle: step 6 - negotiating MTU to $TARGET_MTU")
         val mtuResult = mtuParam.update(device, TARGET_MTU)
         if (mtuResult != PebbleConnectionResult.Success) {
+            logger.e("PebbleBle: MTU negotiation failed: $mtuResult")
             return mtuResult
         }
-        logger.d("done mtu update")
+        logger.d("PebbleBle: done MTU update")
 
+        logger.v("PebbleBle: step 7 - subscribing to connectivity notifications")
         if (!connectivity.subscribe(device)) {
-            logger.d("failed to subscribe to connectivity")
+            logger.e("PebbleBle: failed to subscribe to connectivity")
             return PebbleConnectionResult.Failed(ConnectionFailureReason.SubscribeConnectivity)
         }
-        logger.d("subscribed connectivity d")
+        logger.d("PebbleBle: subscribed to connectivity")
+
+        logger.v("PebbleBle: step 8 - waiting for connectivity status update (timeout=${CONNECTIVITY_UPDATE_TIMEOUT})")
         val connectionStatus = withTimeoutOrNull(CONNECTIVITY_UPDATE_TIMEOUT) {
             connectivity.status.first()
         }
         if (connectionStatus == null) {
-            logger.d("failed to get connection status")
+            logger.e("PebbleBle: failed to get connection status (timed out)")
             return PebbleConnectionResult.Failed(ConnectionFailureReason.ConnectionStatus)
         }
-        logger.d("connectionStatus = $connectionStatus")
+        logger.d("PebbleBle: connectionStatus = $connectionStatus")
+        logger.v("PebbleBle: connectivity status - paired=${connectionStatus.paired}, encrypted=${connectionStatus.encrypted}")
+
+        logger.v("PebbleBle: step 9 - subscribing to battery watcher")
         batteryWatcher.subscribe(device)
 
         val needToPair = if (connectionStatus.paired) {
             if (device.isBonded()) {
-                logger.d("already paired")
+                logger.d("PebbleBle: already paired (both watch and phone agree)")
                 false
             } else {
-                logger.d("watch thinks it is paired, phone does not")
+                logger.d("PebbleBle: watch thinks it is paired, phone does not")
                 true
             }
         } else {
             if (device.isBonded()) {
-                logger.d("phone thinks it is paired, watch does not")
+                logger.d("PebbleBle: phone thinks it is paired, watch does not")
                 true
             } else {
-                logger.d("needs pairing")
+                logger.d("PebbleBle: needs pairing")
                 true
             }
         }
 
         if (needToPair) {
+            logger.v("PebbleBle: step 10 - initiating BLE pairing")
             val pairingResult =
                 pairing.requestBlePairing(device, connectionStatus, connectivity.status, identifier)
             if (pairingResult != null) {
+                logger.e("PebbleBle: pairing failed: $pairingResult")
                 PebbleConnectionResult.Failed(pairingResult)
             }
+        } else {
+            logger.v("PebbleBle: step 10 - skipping pairing (already paired)")
         }
 
         if (ppogPacketSender is PpogClient) {
-            // TODO do this better if it works
-            // FIXME
+            logger.v("PebbleBle: step 11 - initializing PpogClient")
             ppogPacketSender.init(device)
         }
 
+        logger.v("PebbleBle: step 12 - triggering PPoG reset if needed")
         val requestedPpogResetViaCharacteristic = pPoGReset.triggerPpogResetIfNeeded(device)
-        logger.d { "requestedPpogResetViaCharacteristic = $requestedPpogResetViaCharacteristic" }
+        logger.d { "PebbleBle: requestedPpogResetViaCharacteristic = $requestedPpogResetViaCharacteristic" }
 
+        logger.v("PebbleBle: step 13 - starting PPoG.run() - THIS IS WHERE THE TIMEOUT OCCURS")
         ppog.run(requestedPpogResetViaCharacteristic)
+        logger.v("PebbleBle: PPoG.run() returned (non-blocking, runs in coroutine)")
         return PebbleConnectionResult.Success
     }
 

@@ -40,15 +40,24 @@ class PPoG(
 
     fun run(requestedPpogResetViaCharacteristic: Boolean) {
         scope.launch {
+            logger.v("PPoG.run() starting - requestedPpogResetViaCharacteristic=$requestedPpogResetViaCharacteristic, fallbackToResetRequest=${blePlatformConfig.fallbackToResetRequest}")
+
             val params = withTimeoutOrNull(12.seconds) {
+                logger.v("PPoG: attempting initWaitingForResetRequest (12s timeout)")
                 initWaitingForResetRequest()
             } ?: withTimeoutOrNull(5.seconds) {
                 if (blePlatformConfig.fallbackToResetRequest && !requestedPpogResetViaCharacteristic) {
+                    logger.v("PPoG: initWaitingForResetRequest timed out, attempting initWithResetRequest (5s timeout)")
                     initWithResetRequest()
                 } else {
+                    logger.v("PPoG: fallbackToResetRequest disabled or already tried via characteristic, skipping")
                     null
                 }
-            } ?: throw ConnectionException(ConnectionFailureReason.TimeoutInitializingPpog)
+            } ?: run {
+                logger.e("PPoG: Both initialization paths timed out! Throwing TimeoutInitializingPpog")
+                throw ConnectionException(ConnectionFailureReason.TimeoutInitializingPpog)
+            }
+            logger.v("PPoG: Initialization successful, starting runConnection with params=$params")
             runConnection(params)
         }
     }
@@ -71,26 +80,36 @@ class PPoG(
     }
 
     private suspend inline fun <reified T : PPoGPacket> waitForPacket(): T {
+        verboseLog { "PPoG.waitForPacket: waiting for ${T::class.simpleName}..." }
         // Wait for reset request from watch
+        var iterations = 0
         while (true) {
+            if (iterations % 10 == 0) {
+                verboseLog { "PPoG.waitForPacket: still waiting for ${T::class.simpleName} (iteration $iterations)" }
+            }
+            iterations++
+
             val packet = pPoGStream.inboundPPoGBytesChannel.receive().asPPoGPacket()
             if (packet !is T) {
                 // Not expected, but can happen (i.e. don't crash out): if a watch reconnects
                 // really quickly then we can see stale packets come through.
-                logger.w("unexpected packet $packet waiting for ${T::class}")
+                logger.w("PPoG.waitForPacket: unexpected packet $packet (expected ${T::class.simpleName})")
                 continue
             }
+            verboseLog { "PPoG.waitForPacket: received expected ${T::class.simpleName}: $packet" }
             return packet
         }
     }
 
     private suspend fun initWithResetRequest(): PPoGConnectionParams? {
-        logger.d("initWithResetRequest")
+        logger.d("initWithResetRequest: sending ResetRequest to watch...")
         // Reversed PPoG doesn't have a meta characteristic, so we have to assume.
         val ppogVersion = PPoGVersion.ONE
+        verboseLog { "PPoG: using ppogVersion=$ppogVersion, desiredRxWindow=${blePlatformConfig.desiredRxWindow}, desiredTxWindow=${blePlatformConfig.desiredTxWindow}" }
 
         // Send reset request
         try {
+            logger.v("PPoG: sending ResetRequest packet...")
             sendPacketImmediately(
                 packet = PPoGPacket.ResetRequest(
                     sequence = 0,
@@ -98,31 +117,38 @@ class PPoG(
                 ),
                 version = ppogVersion,
             )
+            logger.v("PPoG: ResetRequest sent successfully")
         } catch (e: CancellationException) {
             throw  e
         } catch (e: Exception) {
-            logger.e("error sending reset request", e)
+            logger.e("initWithResetRequest: error sending reset request", e)
         }
 
+        logger.v("PPoG: waiting for ResetComplete response from watch...")
         val resetComplete = waitForPacket<PPoGPacket.ResetComplete>()
-        logger.d("got $resetComplete")
+        logger.d("initWithResetRequest: received $resetComplete")
 
+        logger.v("PPoG: sending ResetComplete confirmation back to watch...")
         sendPacketImmediately(resetComplete, ppogVersion)
 
-        return PPoGConnectionParams(
+        val params = PPoGConnectionParams(
             rxWindow = resetComplete.rxWindow,
             txWindow = resetComplete.txWindow,
             pPoGversion = ppogVersion,
         )
+        logger.v("PPoG: initWithResetRequest returning params=$params")
+        return params
     }
 
     // Negotiate connection
     private suspend fun initWaitingForResetRequest(): PPoGConnectionParams {
-        logger.d("initWaitingForResetRequest")
+        logger.d("initWaitingForResetRequest: waiting for ResetRequest from watch...")
+        verboseLog { "PPoG: desiredRxWindow=${blePlatformConfig.desiredRxWindow}, desiredTxWindow=${blePlatformConfig.desiredTxWindow}" }
 
         val resetRequest = waitForPacket<PPoGPacket.ResetRequest>()
-        logger.d("got $resetRequest")
+        logger.d("initWaitingForResetRequest: received $resetRequest")
 
+        logger.v("PPoG: sending ResetComplete with rxWindow=${min(blePlatformConfig.desiredRxWindow, MAX_SUPPORTED_WINDOW_SIZE)}, txWindow=${min(blePlatformConfig.desiredTxWindow, MAX_SUPPORTED_WINDOW_SIZE)}")
         // Send reset complete
         sendPacketImmediately(
             packet = PPoGPacket.ResetComplete(
@@ -134,15 +160,18 @@ class PPoG(
         )
 
         // Wait for reset complete confirmation
+        logger.v("PPoG: waiting for ResetComplete confirmation...")
         val resetComplete = pPoGStream.inboundPPoGBytesChannel.receive().asPPoGPacket()
         if (resetComplete !is PPoGPacket.ResetComplete) throw IllegalStateException("expected ResetComplete got $resetComplete")
-        logger.d("got $resetComplete")
+        logger.d("initWaitingForResetRequest: received confirmation $resetComplete")
 
-        return PPoGConnectionParams(
+        val params = PPoGConnectionParams(
             rxWindow = min(min(resetComplete.txWindow, blePlatformConfig.desiredTxWindow), MAX_SUPPORTED_WINDOW_SIZE),
             txWindow = min(min(resetComplete.rxWindow, blePlatformConfig.desiredRxWindow), MAX_SUPPORTED_WINDOW_SIZE),
             pPoGversion = resetRequest.ppogVersion,
         )
+        logger.v("PPoG: initWaitingForResetRequest returning params=$params")
+        return params
     }
 
     // No need for any locking - state is only accessed/mutated within this method (except for mtu

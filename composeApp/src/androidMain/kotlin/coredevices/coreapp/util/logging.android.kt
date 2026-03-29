@@ -3,7 +3,11 @@ package coredevices.coreapp.util
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.compose.ui.text.intl.Locale
+import co.touchlab.kermit.LogWriter
+import co.touchlab.kermit.Logger
+import co.touchlab.kermit.Severity
 import coredevices.coreapp.BuildConfig
 import kotlinx.datetime.TimeZone
 import org.koin.mp.KoinPlatform
@@ -64,4 +68,23 @@ actual fun generateDeviceSummaryPlatformDetails(): String {
         } ?: appendLine("Memory Info: <Failed>")
         appendLine("Low Power Mode: ${isLowPowerMode ?: "<Failed>"}")
     }
+}
+
+class LogcatLogWriter : LogWriter() {
+    override fun log(severity: Severity, message: String, tag: String, throwable: Throwable?) {
+        val logTag = if (tag.length > 23) tag.take(23) else tag
+        val logMessage = if (throwable != null) "$message\n${throwable.stackTraceToString()}" else message
+        when (severity) {
+            Severity.Verbose -> Log.v(logTag, logMessage)
+            Severity.Debug -> Log.d(logTag, logMessage)
+            Severity.Info -> Log.i(logTag, logMessage)
+            Severity.Warn -> Log.w(logTag, logMessage)
+            Severity.Error -> Log.e(logTag, logMessage)
+            Severity.Assert -> Log.wtf(logTag, logMessage)
+        }
+    }
+}
+
+actual fun addPlatformLogWriters() {
+    Logger.addLogWriter(LogcatLogWriter())
 }

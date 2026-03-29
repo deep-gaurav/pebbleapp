@@ -219,8 +219,8 @@ class RealPebbleConnector(
                 logger.i("PRF running; going into recovery mode")
             }
 
-            !ignoreMissingPrfOnThisDevice && watchInfo.recoveryFwVersion == null -> true.also {
-                logger.w("No recovery FW installed!!! going into recovery mode")
+            !ignoreMissingPrfOnThisDevice && watchInfo.recoveryFwVersion == null -> false.also {
+                logger.w("No recovery FW installed!!! not going into recovery mode")
             }
 
             watchInfo.runningFwVersion < FW_3_0_0 -> true.also {

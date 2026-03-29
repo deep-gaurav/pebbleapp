@@ -33,13 +33,15 @@ import coredevices.coreapp.di.androidDefaultModule
 import coredevices.coreapp.di.apiModule
 import coredevices.coreapp.di.utilModule
 import coredevices.coreapp.util.FileLogWriter
-import coredevices.coreapp.util.initLogging
+import coredevices.coreapp.util.initLoggingWithVerbose
 import coredevices.experimentalModule
 import coredevices.pebble.PebbleAppDelegate
 import coredevices.pebble.watchModule
 import coredevices.util.CoreConfig
 import coredevices.util.CoreConfigHolder
 import coredevices.util.R
+import io.rebble.libpebblecommon.LPKSeverity
+import io.rebble.libpebblecommon.Logging
 import io.rebble.libpebblecommon.connection.AppContext
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
@@ -73,7 +75,8 @@ class MainApplication : Application(), SingletonImageLoader.Factory {
                 watchModule,
             )
         }
-        initLogging()
+        initLoggingWithVerbose()
+        Logging.setMinSeverity(LPKSeverity.Verbose)
         logger.i { "onCreate() version = ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}" }
         dumpPreviousExitInfo()
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
