@@ -749,4 +749,5 @@ fun WatchType.supportsBtClassic(): Boolean = when (this) {
     WatchType.EMERY -> false
     WatchType.FLINT -> false
     WatchType.GABBRO -> false
+    WatchType.BANGLEJS2 -> false
 }

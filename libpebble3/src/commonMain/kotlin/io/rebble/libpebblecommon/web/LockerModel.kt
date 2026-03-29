@@ -83,6 +83,7 @@ data class LockerEntryCompatibility(
     val emery: LockerEntryCompatibilityWatchPlatformDetails,
     val flint: LockerEntryCompatibilityWatchPlatformDetails? = null,
     val gabbro: LockerEntryCompatibilityWatchPlatformDetails? = null,
+    val banglejs2: LockerEntryCompatibilityWatchPlatformDetails? = null,
 )
 
 @Serializable

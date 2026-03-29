@@ -47,7 +47,7 @@ enum class WatchHardwarePlatform(val protocolNumber: UByte, private val _watchTy
     PEBBLE_ROBERT_BIGBOARD_2(247u, WatchType.EMERY, "robert_bb2"),
     CORE_OBELIX_BIGBOARD(244u, WatchType.EMERY, "obelix_bb"),
     CORE_OBELIX_BIGBOARD_2(243u, WatchType.EMERY, "obelix_bb2"),
-    CORE_BANGLEJS2(21u, WatchType.DIORITE, "banglejs2"),
+    CORE_BANGLEJS2(21u, WatchType.BANGLEJS2, "banglejs2"),
     ;
 
     val watchType: WatchType

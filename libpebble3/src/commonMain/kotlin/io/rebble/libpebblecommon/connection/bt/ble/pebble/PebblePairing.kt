@@ -176,4 +176,5 @@ fun WatchType.needsPairingTrigger(): Boolean = when (this) {
     WatchType.EMERY -> true
     WatchType.FLINT -> true
     WatchType.GABBRO -> true
+    WatchType.BANGLEJS2 -> true
 }

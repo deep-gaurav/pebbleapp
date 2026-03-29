@@ -350,6 +350,7 @@ fun WatchType.modelDescription() = when (this) {
     WatchType.EMERY -> "Pebble Time 2"
     WatchType.FLINT -> "Pebble 2 Duo"
     WatchType.GABBRO -> "Pebble Round 2"
+    WatchType.BANGLEJS2 -> "Bangle.js 2"
 }
 
 @Composable
@@ -503,6 +504,7 @@ fun LockerWrapper.asCommonApp(
 
 fun WatchType.performsScaling(): Boolean = when (this) {
     WatchType.EMERY, WatchType.GABBRO -> true
+    WatchType.BANGLEJS2 -> true
     else -> false
 }
 
@@ -977,6 +979,7 @@ fun LockerEntryCompatibility.isCompatible(watchType: WatchType, platform: Platfo
         if (emery.supported) add(WatchType.EMERY)
         if (flint?.supported == true) add(WatchType.FLINT)
         if (gabbro?.supported == true) add(WatchType.GABBRO)
+        if (banglejs2?.supported == true) add(WatchType.BANGLEJS2)
     }
     return watchType.getCompatibleAppVariants().intersect(appVariants).isNotEmpty()
 }
@@ -990,6 +993,7 @@ fun LockerEntryCompatibility.findPlatform(watchType: WatchType): LockerEntryComp
         WatchType.EMERY -> emery
         WatchType.FLINT -> flint
         WatchType.GABBRO -> gabbro
+        WatchType.BANGLEJS2 -> banglejs2
     }
 }
 
