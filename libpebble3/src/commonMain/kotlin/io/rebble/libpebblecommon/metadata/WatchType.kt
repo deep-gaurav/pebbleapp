@@ -25,7 +25,7 @@ enum class WatchType(val codename: String) {
             )
             FLINT -> listOf(FLINT, DIORITE, APLITE)
             GABBRO -> listOf(GABBRO, CHALK)
-            BANGLEJS2 -> listOf(BANGLEJS2, DIORITE, APLITE)
+            BANGLEJS2 -> listOf(BANGLEJS2, BASALT, DIORITE, APLITE)
         }
     }
 
@@ -56,5 +56,5 @@ fun WatchType.isColor(): Boolean = when (this) {
     WatchType.EMERY -> true
     WatchType.FLINT -> false
     WatchType.GABBRO -> true
-    WatchType.BANGLEJS2 -> false
+    WatchType.BANGLEJS2 -> true
 }
